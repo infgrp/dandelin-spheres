@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>단델린 구</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+<style>
+  :root {
+    --bg:#070b18; --ink:#eef3ff; --muted:#a9b6d6; --faint:#6c7898;
+    --glass:rgba(14,20,40,.62); --glass-2:rgba(255,255,255,.05); --line:rgba(160,190,255,.16); --line-2:rgba(160,190,255,.3);
+    --gold:#ffcf6b; --s1:#5fd4ff; --s2:#ff6fb0; --dir:#9dff9a;
+    --f-body:"Noto Sans KR",system-ui,sans-serif; --f-title:"Gowun Batang",serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink); font-family:var(--f-body); }
+  #stage { position:fixed; inset:0; }
+  #labels { position:fixed; inset:0; pointer-events:none; }
+  .lbl { font-size:12px; font-weight:700; color:var(--ink); background:rgba(8,12,26,.6); border:1px solid var(--line); padding:1px 7px; border-radius:999px; white-space:nowrap; margin:-26px 0 0 30px; }
+  .lbl .katex { font-size:1.18em; } #math .live .katex { font-size:1.06em; } #math .row .katex { font-size:1.04em; } .sl .katex { font-size:1.05em; }
+  .lbl.s1 { color:var(--s1); border-color:rgba(95,212,255,.45); }
+  .lbl.s2 { color:var(--s2); border-color:rgba(255,111,176,.45); }
+  .lbl.p { color:#fff; border-color:rgba(255,207,107,.6); }
+  .lbl.d { color:var(--dir); border-color:rgba(157,255,154,.45); }
+
+  .brand { position:fixed; top:18px; left:22px; z-index:3; max-width:min(460px,60vw); pointer-events:none; }
+  .brand .eyebrow { font-size:11px; letter-spacing:.22em; color:var(--gold); font-weight:700; margin:0 0 4px; }
+  .brand h1 { font-family:var(--f-title); font-size:clamp(22px,2.8vw,32px); margin:0; line-height:1.15; text-shadow:0 2px 24px rgba(120,160,255,.4); }
+  .brand p { margin:6px 0 0; font-size:13px; color:var(--muted); line-height:1.55; }
+
+  button { font:inherit; font-size:13px; font-weight:500; color:var(--ink); background:var(--glass); border:1px solid var(--line-2);
+           border-radius:999px; padding:6px 13px; cursor:pointer; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:background .2s,border-color .2s; }
+  button:hover { background:rgba(120,160,255,.18); border-color:var(--s1); }
+  button[aria-pressed="true"] { background:linear-gradient(135deg,rgba(255,200,90,.42),rgba(255,140,60,.3)); border-color:var(--gold); color:#fff; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+
+  .views { position:fixed; top:18px; right:22px; display:flex; gap:6px; z-index:3; flex-wrap:wrap; justify-content:flex-end; }
+
+  .card { position:fixed; z-index:2; background:var(--glass); border:1px solid var(--line); border-radius:16px; padding:11px 13px;
+          backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); box-shadow:0 16px 50px rgba(0,0,0,.4); }
+  .card .head { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .card .k { font-size:11px; letter-spacing:.14em; color:var(--gold); font-weight:700; margin:0 auto 0 0; }
+  .card .head button { padding:1px 9px; font-size:12px; }
+
+  #ctrl { left:22px; bottom:22px; width:300px; }
+  .play { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .play button { font-family:var(--f-mono); padding:5px 12px; }
+  .play .kindTag { font-size:13px; color:var(--muted); }
+  .play .kindTag b { color:var(--gold); }
+  .sl { display:grid; grid-template-columns:96px 1fr 50px; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); margin:3px 0; }
+  .sl input { width:100%; accent-color:var(--gold); }
+  .sl output { font-family:var(--f-mono); font-size:12px; color:var(--ink); text-align:right; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .chips button { font-size:12px; padding:4px 10px; }
+  .chips .lead { font-size:11px; color:var(--faint); align-self:center; margin-right:2px; }
+
+  #math { right:22px; top:66px; width:350px; max-height:calc(100vh - 90px); overflow:auto; }
+  #math .row { font-size:12.5px; line-height:1.55; color:var(--muted); margin:6px 0; }
+  #math .row b { color:var(--ink); }
+  #math .row .c1 { color:var(--s1); font-weight:700; } #math .row .c2 { color:var(--s2); font-weight:700; }
+  #math .eq { font-size:14px; color:var(--ink); margin:3px 0 2px; overflow-x:auto; overflow-y:hidden; }
+  #math .live { font-family:var(--f-mono); font-size:12px; color:var(--ink); background:var(--glass-2); border:1px solid var(--line);
+                border-radius:10px; padding:7px 9px; margin-top:8px; line-height:1.75; }
+  #math .live .c1 { color:var(--s1); } #math .live .c2 { color:var(--s2); } #math .live .ok { color:#9dff9a; } #math .live .d { color:var(--dir); }
+  #math .live .note { color:var(--faint); font-family:var(--f-body); }
+  #math .kind { color:var(--gold); font-weight:700; }
+  #math.mini .body { display:none; }
+  #math.mini { width:auto; }
+  .katex { font-size:1.02em; }
+
+  .hint { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); font-size:12px; color:var(--faint); z-index:1; pointer-events:none; }
+
+  @media (max-width: 860px) {
+    .brand { top:10px; left:12px; } .brand .eyebrow, .brand p { display:none; } .brand h1 { font-size:19px; }
+    .views { top:44px; left:10px; right:10px; justify-content:flex-start; } .views button { font-size:11.5px; padding:4px 9px; }
+    #ctrl { left:10px; right:10px; bottom:10px; width:auto; padding:9px 11px; }
+    #math { top:80px; right:10px; left:auto; width:min(350px,calc(100vw - 20px)); max-height:calc(100vh - 340px); }
+    .hint { display:none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+
+<header class="brand">
+  <p class="eyebrow">DANDELIN SPHERES</p>
+  <h1>단델린 구 — 원뿔곡선의 초점</h1>
+  <p>원뿔을 평면으로 자르고, 원뿔과 평면에 동시에 닿는 <b>구</b>를 넣는다. 구가 평면에 닿는 점이 바로 <b>초점</b>이다.</p>
+</header>
+
+<div class="views" id="views">
+  <button data-view="iso" aria-pressed="true">비스듬히</button>
+  <button data-view="side">옆에서</button>
+  <button data-view="plane">평면 정면</button>
+  <button id="bAuto" aria-pressed="false">카메라 회전</button>
+</div>
+
+<section class="card" id="ctrl" aria-label="조작">
+  <div class="play">
+    <button id="bPlay" title="재생/일시정지 (Space)">&#10074;&#10074;</button>
+    <span class="kindTag">단면: <b id="kindTag">타원</b></span>
+  </div>
+  <label class="sl"><span>점 P 속도</span><input type="range" id="sSpeed" min="0" max="0.25" step="0.005" value="0.07"><output id="oSpeed"></output></label>
+  <label class="sl"><span class="tm">평면 기울기 $\varphi$</span><input type="range" id="sPhi" min="0" max="85" step="1" value="30"><output id="oPhi"></output></label>
+  <label class="sl"><span class="tm">원뿔 반각 $\beta$</span><input type="range" id="sBeta" min="18" max="40" step="1" value="30"><output id="oBeta"></output></label>
+  <div class="chips" id="presets">
+    <span class="lead">단면</span>
+    <button data-kind="circle">원</button>
+    <button data-kind="ellipse">타원</button>
+    <button data-kind="parabola">포물선</button>
+    <button data-kind="hyperbola">쌍곡선</button>
+  </div>
+  <div class="chips">
+    <button id="tCone" aria-pressed="true">원뿔</button>
+    <button id="tSph" aria-pressed="true">구</button>
+    <button id="tDir" aria-pressed="false">준선</button>
+    <button id="tClip" aria-pressed="false">평면 위쪽 잘라내기</button>
+  </div>
+</section>
+
+<section class="card" id="math" aria-label="수식">
+  <div class="head"><p class="k">왜 초점일까</p><button id="bMath">접기</button></div>
+  <div class="body">
+    <div class="row">원뿔과 자르는 평면</div>
+    <div class="eq" id="eqC"></div>
+    <div class="row tm"><b>핵심:</b> 구 밖의 한 점에서 구에 그은 <b>접선의 길이는 모두 같다</b>. 단면 위의 점 $P$에서 평면을 따라 초점까지 가는 선분도, 모선을 따라 접촉원까지 가는 선분도 모두 구의 접선이다.</div>
+    <div class="eq" id="eqT"></div>
+    <div class="row" id="why"></div>
+    <div class="eq" id="eqK"></div>
+    <div class="row" id="kind"></div>
+    <div class="live" id="live"></div>
+  </div>
+</section>
+
+<div class="hint">드래그로 돌려 보기 · 휠로 확대 · Space 재생/정지</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const V3 = THREE.Vector3;
+const D2R = Math.PI / 180;
+
+/* ═══ 1. 매개변수 ═══════════════════════════════════════════
+   z 축이 원뿔의 축(위쪽), 꼭짓점은 원점. 원뿔: x²+y² = z² tan²β.
+   모선 방향 g(u) = (sinβ cos u, sinβ sin u, cosβ), 원뿔 위의 점 = t·g(u)  (t<0 이면 아래쪽 원뿔).
+   자르는 평면: z = h₀ + y tanφ   (x 축을 품고 φ 만큼 기운다).  */
+const QS = new URLSearchParams(location.search);
+const P = {
+  beta: (QS.has("beta") ? +QS.get("beta") : 30) * D2R,
+  phi: (QS.has("phi") ? +QS.get("phi") : 30) * D2R,
+  h0: 2, Lt: 7.5, Lb: 3.8,          // 평면이 축을 지나는 높이, 위·아래 원뿔의 모선 길이
+  speed: 0.07, p: QS.has("p") ? +QS.get("p") : 0.08, playing: !QS.has("pause"),
+};
+
+function sphereOf(c) {
+  // 중심 (0,0,c) 의 구가 원뿔에 닿으려면 반지름 |c| sinβ, 평면에 닿으려면 |c − h₀| cosφ
+  const C = new V3(0, 0, c), r = Math.abs(c) * P.s, delta = (c - P.h0) * P.k;
+  const F = C.clone().addScaledVector(P.n, -delta);               // 구가 평면에 닿는 점 = 초점
+  return { c, C, r, F, zc: c * P.cb * P.cb, rho: Math.abs(c) * P.s * P.cb, tq: c * P.cb, show: true };
+}
+function derive() {
+  const s = Math.sin(P.beta), cb = Math.cos(P.beta), k = Math.cos(P.phi), sp = Math.sin(P.phi);
+  Object.assign(P, { s, cb, k, sp, tp: sp / k, e: sp / cb });
+  P.kind = sp < 1e-6 ? "circle" : Math.abs(k - s) < 1e-4 ? "parabola" : k > s ? "ellipse" : "hyperbola";
+  P.n = new V3(0, -sp, k);                   // 평면의 단위 법선 (위쪽)
+  P.e1 = new V3(1, 0, 0);                    // 평면 안의 두 방향
+  P.e2 = new V3(0, k, sp);
+  P.O = new V3(0, 0, P.h0);
+  P.S1 = sphereOf((P.h0 * k) / (k + s));
+  P.S2 = P.kind === "parabola" ? null : sphereOf((P.h0 * k) / (k - s));
+  if (P.S2) {
+    const up = P.S2.c > 0, L = up ? P.Lt : P.Lb;
+    P.S2.show = Math.abs(P.S2.tq) <= L && Math.abs(P.S2.c) + P.S2.r <= L * cb + 1.8;
+  }
+}
+
+/* ═══ 2. 렌더러 ═══════════════════════════════════════════ */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.localClippingEnabled = true;
+$("stage").appendChild(renderer.domElement);
+const labelRenderer = new THREE.CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+$("labels").appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x070b18, 26, 55);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 300);
+camera.up.set(0, 0, 1);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 45;
+controls.autoRotateSpeed = 0.6;
+
+{
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: "varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+    fragmentShader: `varying vec3 vP;
+      void main(){ float h=vP.z*.5+.5;
+        vec3 c=mix(vec3(.012,.016,.035), vec3(.05,.07,.16), smoothstep(.3,1.,h));
+        c+=vec3(.10,.06,.02)*exp(-pow((h-.48)*9.,2.));
+        gl_FragColor=vec4(c,1.); }`,
+  });
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(120, 32, 16), m));
+}
+scene.add(new THREE.HemisphereLight(0xbcd0ff, 0x1a1208, 0.6));
+const key = new THREE.DirectionalLight(0xfff1dd, 1.2); key.position.set(8, -9, 12); scene.add(key);
+const rim = new THREE.DirectionalLight(0x7fa8ff, 0.7); rim.position.set(-9, 7, 3); scene.add(rim);
+
+const UP = new V3(0, 1, 0);
+function place(m, a, b) {
+  const d = new V3().subVectors(b, a), L = d.length();
+  m.visible = L > 1e-4;
+  if (!m.visible) return;
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.scale.set(1, L, 1);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+}
+function rod(r, color, opacity = 1) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12, 1),
+    new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, toneMapped: false }));
+  scene.add(m);
+  return m;
+}
+/* 글 속의 $...$ 를 KaTeX 로 바꾼다 */
+const md = (str) => str.replace(/\$([^$]+)\$/g, (_, t) => katex.renderToString(t, { throwOnError: false }));
+const mkLabel = (html, cls) => { const d = document.createElement("div"); d.className = "lbl " + (cls || ""); d.innerHTML = md(html); return new THREE.CSS2DObject(d); };
+
+/* ═══ 리퀴드 글래스 재질 ═══════════════════════════════════
+   가운데는 거의 투명하고 가장자리(프레넬)로 갈수록 밝고 짙어진다.
+   하늘 반사, 두 개의 반짝임(스페큘러), 가장자리의 옅은 무지갯빛(박막 간섭)을 셰이더 한 번으로 그린다.
+   조명 계산이 없어 MeshStandardMaterial 보다 가볍다. */
+function glassMat(color, o) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uC: { value: new THREE.Color(color) }, uBase: { value: o.base }, uRim: { value: o.rim }, uPow: { value: o.pow || 2.5 }, uSpec: { value: o.spec == null ? 0.7 : o.spec }, uIri: { value: o.iri == null ? 0.2 : o.iri } },
+    transparent: true, depthWrite: false, side: o.side || THREE.FrontSide, clipping: true,
+    vertexShader: `
+      #include <clipping_planes_pars_vertex>
+      varying vec3 vN; varying vec3 vV;
+      void main(){
+        vec4 mvPosition = modelViewMatrix*vec4(position,1.);
+        vN = normalize(normalMatrix*normal); vV = normalize(-mvPosition.xyz);
+        gl_Position = projectionMatrix*mvPosition;
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      uniform vec3 uC; uniform float uBase,uRim,uPow,uSpec,uIri; varying vec3 vN; varying vec3 vV;
+      void main(){
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN); vec3 v = normalize(vV);
+        if (dot(n, v) < 0.) n = -n;
+        float fr = pow(1. - clamp(dot(n, v), 0., 1.), uPow);
+        vec3 r = reflect(-v, n);
+        float sky = smoothstep(-.3, .9, r.y);
+        float s1 = pow(max(dot(reflect(-normalize(vec3(.45,.7,.55)), n), v), 0.), 70.) * uSpec;
+        float s2 = pow(max(dot(reflect(-normalize(vec3(-.7,.15,.5)), n), v), 0.), 22.) * uSpec * .3;
+        vec3 irid = .5 + .5*cos(6.2831*(fr*1.3 + vec3(0., .33, .67)));
+        vec3 col = uC*(.30 + .80*fr) + vec3(.80,.88,1.)*fr*sky*.55 + irid*fr*uIri + vec3(1.)*(s1 + s2);
+        gl_FragColor = vec4(col, clamp(uBase + uRim*fr + s1 + s2, 0., .92));
+      }`,
+  });
+}
+
+/* ═══ 3. 원뿔 ═══════════════════════════════════════════ */
+const clipPlane = new THREE.Plane(new V3(0, 1, 0), 0);    // derive 후에 맞춘다: 평면 아래쪽만 남긴다
+const coneMat = glassMat(0x8fb4ff, { base: 0.025, rim: 0.42, pow: 3.0, spec: 0.45, iri: 0.12, side: THREE.DoubleSide });
+const coneLineMat = new THREE.LineBasicMaterial({ color: 0xa8c4ff, transparent: true, opacity: 0.11, depthWrite: false });
+const cone = new THREE.Group();
+scene.add(cone);
+const gdir = (u) => new V3(P.s * Math.cos(u), P.s * Math.sin(u), P.cb);
+function buildCone() {
+  for (const o of [...cone.children]) { cone.remove(o); o.geometry.dispose(); }
+  for (const [t0, t1] of [[0, P.Lt], [-P.Lb, 0]]) {
+    const NU = 128, NT = 24, pos = [], idx = [];
+    for (let j = 0; j <= NT; j++) for (let i = 0; i <= NU; i++) {
+      const t = t0 + ((t1 - t0) * j) / NT, g = gdir((i / NU) * Math.PI * 2);
+      pos.push(g.x * t, g.y * t, g.z * t);
+    }
+    for (let j = 0; j < NT; j++) for (let i = 0; i < NU; i++) {
+      const A = j * (NU + 1) + i, B = A + 1, C = A + NU + 1, D = C + 1;
+      idx.push(A, B, D, A, D, C);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, coneMat); m.renderOrder = 1; cone.add(m);
+  }
+  const L = [];
+  for (let k = 0; k < 24; k++) { const g = gdir((k / 24) * Math.PI * 2); L.push(...g.clone().multiplyScalar(-P.Lb).toArray(), ...g.clone().multiplyScalar(P.Lt).toArray()); }
+  for (const t of [P.Lt, -P.Lb]) for (let k = 0; k < 96; k++) {
+    const a = gdir((k / 96) * Math.PI * 2).multiplyScalar(t), b = gdir(((k + 1) / 96) * Math.PI * 2).multiplyScalar(t);
+    L.push(...a.toArray(), ...b.toArray());
+  }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(L, 3));
+  cone.add(new THREE.LineSegments(lg, coneLineMat));
+  const ax = new THREE.BufferGeometry().setFromPoints([new V3(0, 0, -P.Lb * P.cb - 0.6), new V3(0, 0, P.Lt * P.cb + 0.6)]);
+  cone.add(new THREE.Line(ax, new THREE.LineDashedMaterial({ color: 0x6c7898, dashSize: 0.2, gapSize: 0.14 })));
+  cone.children[cone.children.length - 1].computeLineDistances();
+}
+
+/* ═══ 4. 단델린 구와 접촉원 ═════════════════════════════════ */
+function makeSphere(color) {
+  const g = new THREE.Group();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), glassMat(color, { base: 0.04, rim: 0.75, pow: 2.2, spec: 0.85, iri: 0.22 }));
+  ball.renderOrder = 2;
+  // 접촉원(원뿔과 구의 교선): 가는 밝은 심 + 옅은 빛 번짐
+  const light = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45);
+  const ring = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 6, 200), new THREE.MeshBasicMaterial({ color: light, toneMapped: false }));
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1, 0.026, 8, 200), new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.renderOrder = 4;
+  ring.add(core, halo);
+  const focus = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 14), new THREE.MeshBasicMaterial({ color }));
+  g.add(ball, ring, focus);
+  scene.add(g);
+  return { g, ball, ring, focus };
+}
+const SPH = [makeSphere(0x5fd4ff), makeSphere(0xff6fb0)];
+const lblF = [mkLabel("$F_1$", "s1"), mkLabel("$F_2$", "s2")];
+SPH.forEach((o, i) => o.focus.add(lblF[i]));
+let showSpheres = true;
+function layoutSpheres() {
+  [P.S1, P.S2].forEach((S, i) => {
+    const o = SPH[i];
+    o.g.visible = !!S && S.show;
+    if (!o.g.visible) return;
+    o.ball.position.copy(S.C); o.ball.scale.setScalar(S.r);
+    o.ring.position.set(0, 0, S.zc);
+    for (const m of o.ring.children) { m.geometry.dispose(); m.geometry = new THREE.TorusGeometry(S.rho, m === o.ring.children[0] ? 0.008 : 0.026, 8, 200); }
+    o.focus.position.copy(S.F);
+    o.ball.visible = showSpheres;
+  });
+}
+
+/* ═══ 5. 자르는 평면 ═══════════════════════════════════════
+   평면 안 좌표(e1,e2)로 만든 사각형. 원뿔 안쪽에 들어간 부분(단면)을 금빛으로 칠한다. */
+const planeUni = { uT2: { value: 0 }, uZmin: { value: 0 }, uZmax: { value: 0 }, uRect: { value: new THREE.Vector4() } };
+const planeMat = new THREE.ShaderMaterial({
+  uniforms: planeUni, transparent: true, depthWrite: false, side: THREE.DoubleSide, extensions: { derivatives: true },
+  vertexShader: "varying vec3 vW; varying vec2 vL; void main(){ vL=position.xy; vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }",
+  fragmentShader: `uniform float uT2,uZmin,uZmax; uniform vec4 uRect; varying vec3 vW; varying vec2 vL;
+    void main(){
+      float inside=step(dot(vW.xy,vW.xy),vW.z*vW.z*uT2)*step(uZmin,vW.z)*step(vW.z,uZmax);
+      vec2 q=vL*2.; vec2 gq=abs(fract(q-.5)-.5)/fwidth(q);
+      float grid=1.-min(min(gq.x,gq.y),1.);
+      // 유리판: 비스듬히 볼수록 짙어지고(프레넬), 가장자리는 모서리 빛, 대각선으로 옅은 광택 띠
+      vec3 nrm=normalize(cross(dFdx(vW),dFdy(vW)));
+      float fr=pow(1.-abs(dot(nrm,normalize(cameraPosition-vW))),3.);
+      float ed=min(min(vL.x-uRect.x,uRect.y-vL.x),min(vL.y-uRect.z,uRect.w-vL.y));
+      float bevel=exp(-ed/.05)+.35*exp(-ed/.35);
+      float band=exp(-pow((vL.x+vL.y)*.18-.6,2.)*30.)*.5+exp(-pow((vL.x+vL.y)*.18+.2,2.)*90.)*.35;
+      vec3 glass=vec3(.55,.68,.95);
+      vec3 col=mix(glass*.22, vec3(1.,.80,.42)*.62, inside) + grid*vec3(.45,.6,.95)*.22*(1.-inside*.5)
+              + bevel*vec3(.75,.85,1.)*.7 + band*vec3(.85,.92,1.)*.25 + fr*glass*.5;
+      float a=mix(.07,.26,inside)+grid*.06+bevel*.45+band*.08+fr*.25;
+      gl_FragColor=vec4(col,clamp(a,0.,.9));
+    }`,
+});
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planeMat);
+plane.renderOrder = 3;
+scene.add(plane);
+
+/* ═══ 6. 단면 곡선 ══════════════════════════════════════════ */
+const conicMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false });          // 가는 심: 톤매핑 없이 밝게
+const conicGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc04d, toneMapped: false, transparent: true, opacity: 0.16,
+  blending: THREE.AdditiveBlending, depthWrite: false });                                        // 옅은 빛 번짐
+const conicGroup = new THREE.Group();
+scene.add(conicGroup);
+let branches = [], closed = false, cycleLen = 1;
+function buildConic() {
+  for (const o of [...conicGroup.children]) { conicGroup.remove(o); o.geometry.dispose(); }
+  const N = 2880, pts = [];
+  for (let i = 0; i < N; i++) {
+    const u = (i / N) * Math.PI * 2, den = P.cb - P.s * Math.sin(u) * P.tp;
+    const t = Math.abs(den) < 1e-9 ? Infinity : P.h0 / den;
+    pts.push(t >= -P.Lb && t <= P.Lt ? gdir(u).multiplyScalar(t) : null);
+  }
+  // 끊긴 자리(null)에서 가지를 나눈다. 끊긴 곳이 없으면 닫힌 곡선(원·타원)
+  const cut = pts.indexOf(null);
+  closed = cut < 0;
+  branches = [];
+  if (closed) branches.push(pts);
+  else {
+    let cur = [];
+    for (let j = 1; j <= N; j++) {
+      const q = pts[(cut + j) % N];
+      if (q) cur.push(q); else if (cur.length) { branches.push(cur); cur = []; }
+    }
+    if (cur.length) branches.push(cur);
+    branches = branches.filter((b) => b.length > 3);
+  }
+  // 호의 길이로 다시 매개화 (P 가 일정한 빠르기로 움직이게)
+  cycleLen = 0;
+  for (const b of branches) {
+    b.cum = [0];
+    for (let i = 1; i < b.length; i++) b.cum.push(b.cum[i - 1] + b[i].distanceTo(b[i - 1]));
+    b.len = b.cum[b.length - 1] + (closed ? b[b.length - 1].distanceTo(b[0]) : 0);
+    cycleLen += closed ? b.len : 2 * b.len;
+  }
+  for (const b of branches) {
+    const step = Math.max(1, Math.floor(b.length / 400)), sub = b.filter((_, i) => i % step === 0);
+    if (!closed && sub[sub.length - 1] !== b[b.length - 1]) sub.push(b[b.length - 1]);
+    const curve = new THREE.CatmullRomCurve3(sub, closed);
+    conicGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.013, 6, closed), conicMat));
+    const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.034, 8, closed), conicGlowMat);
+    glow.renderOrder = 4;
+    conicGroup.add(glow);
+  }
+}
+function along(b, d) {             // 가지 b 위, 호의 길이 d 인 점
+  if (d >= b.cum[b.length - 1]) {   // 닫힌 곡선의 마지막 조각
+    const f = (d - b.cum[b.length - 1]) / Math.max(b.len - b.cum[b.length - 1], 1e-9);
+    return b[b.length - 1].clone().lerp(b[0], Math.min(f, 1));
+  }
+  let lo = 0, hi = b.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (b.cum[m] <= d) lo = m; else hi = m; }
+  const f = (d - b.cum[lo]) / Math.max(b.cum[hi] - b.cum[lo], 1e-9);
+  return b[lo].clone().lerp(b[hi], f);
+}
+function conicAt(p) {
+  let d = (((p % 1) + 1) % 1) * cycleLen;
+  for (const b of branches) {
+    const span = closed ? b.len : 2 * b.len;
+    if (d <= span || b === branches[branches.length - 1]) {
+      if (!closed) d = d < b.len ? d : 2 * b.len - d;     // 열린 가지는 왕복
+      return along(b, Math.max(0, Math.min(d, b.len)));
+    }
+    d -= span;
+  }
+}
+
+/* 평면 사각형의 크기: 단면과 초점이 다 들어가도록 */
+function layoutPlane() {
+  let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+  const add = (v) => { const w = v.clone().sub(P.O); const x = w.dot(P.e1), y = w.dot(P.e2); a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); };
+  for (const b of branches) for (let i = 0; i < b.length; i += 8) add(b[i]);
+  for (const S of [P.S1, P.S2]) if (S && S.show) add(S.F);
+  const m = 1.1;
+  a0 = Math.min(a0 - m, -2.5); a1 = Math.max(a1 + m, 2.5); b0 = Math.min(b0 - m, -2); b1 = Math.max(b1 + m, 2);
+  plane.geometry.dispose();
+  plane.geometry = new THREE.PlaneGeometry(a1 - a0, b1 - b0);
+  plane.geometry.translate((a0 + a1) / 2, (b0 + b1) / 2, 0);
+  planeUni.uRect.value.set(a0, a1, b0, b1);
+  plane.position.copy(P.O);
+  plane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(P.e1, P.e2, P.n));
+  P.planeCenter = P.O.clone().addScaledVector(P.e1, (a0 + a1) / 2).addScaledVector(P.e2, (b0 + b1) / 2);
+  P.planeSize = Math.max(a1 - a0, b1 - b0);
+  planeUni.uT2.value = Math.pow(Math.tan(P.beta), 2);
+  planeUni.uZmin.value = -P.Lb * P.cb; planeUni.uZmax.value = P.Lt * P.cb;
+  clipPlane.normal.set(0, P.sp, -P.k); clipPlane.constant = P.h0 * P.k;
+}
+
+/* ═══ 7. 준선: 접촉원이 놓인 수평면과 자르는 평면이 만나는 직선 ═══ */
+const dirMat = new THREE.LineDashedMaterial({ color: 0x9dff9a, dashSize: 0.22, gapSize: 0.12, transparent: true, opacity: 0.9 });
+const dirGroup = new THREE.Group();
+scene.add(dirGroup);
+let showDir = QS.has("dir");
+function buildDirectrix() {
+  for (const o of [...dirGroup.children]) { dirGroup.remove(o); o.geometry.dispose(); }
+  if (P.sp < 0.02) return;
+  for (const S of [P.S1, P.S2]) {
+    if (!S || !S.show) continue;
+    const yd = (S.zc - P.h0) / P.tp, X = Math.max(4, P.planeSize * 0.6);
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(-X, yd, S.zc), new V3(X, yd, S.zc)]), dirMat);
+    l.computeLineDistances();
+    dirGroup.add(l);
+  }
+}
+
+/* ═══ 8. 점 P 와 접선들 ═══════════════════════════════════ */
+const pDot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+scene.add(pDot);
+pDot.add(mkLabel("$P$", "p"));
+const genLine = rod(0.007, 0xffffff, 0.3);           // P 를 지나는 모선 전체
+const segF = [rod(0.017, 0x8fe3ff), rod(0.017, 0xff9cc8)];   // P → 초점 (평면 위)
+const segQ = [rod(0.026, 0x8fe3ff, 0.55), rod(0.026, 0xff9cc8, 0.55)];   // P → 접촉원 (모선 위)
+const qDot = [0x5fd4ff, 0xff6fb0].map((c) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), new THREE.MeshBasicMaterial({ color: c })); scene.add(m); return m; });
+qDot[0].add(mkLabel("$Q_1$", "s1")); qDot[1].add(mkLabel("$Q_2$", "s2"));
+const segD = rod(0.015, 0xb6ffb3, 0.9);
+const dDot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0x9dff9a }));
+dDot.add(mkLabel("$D$", "d"));
+scene.add(dDot);
+
+/* ═══ 9. 수식 카드 ═════════════════════════════════════════ */
+const tex = (id, s) => katex.render(s, $(id), { displayMode: false, throwOnError: false });
+tex("eqC", String.raw`x^2+y^2=z^2\tan^2\beta,\qquad z=h_0+y\tan\varphi`);
+tex("eqT", String.raw`\color{#5fd4ff}{PF_1=PQ_1},\qquad \color{#ff6fb0}{PF_2=PQ_2}`);
+const NAME = { circle: "원", ellipse: "타원", parabola: "포물선", hyperbola: "쌍곡선" };
+const f2 = (v) => (Math.abs(v) < 0.005 ? "0.00" : v.toFixed(2));
+function renderMath() {
+  const bd = Math.round(P.beta / D2R), pd = Math.round(P.phi / D2R);
+  $("kindTag").textContent = NAME[P.kind];
+  document.querySelectorAll("#presets [data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === P.kind)));
+  const why = {
+    circle: "평면이 축에 수직이면 두 구가 평면의 같은 점에 닿는다. 두 초점이 한 점(중심)으로 겹치고, $P$에서 중심까지의 거리가 일정하다.",
+    ellipse: '$P$는 두 접촉원 사이에 있으므로 <span class="c1">$PQ_1$</span> + <span class="c2">$PQ_2$</span> 는 두 원 사이의 모선 길이 $Q_1Q_2$ 와 같다. 이 길이는 $P$가 어디 있든 같다.',
+    parabola: "평면이 모선과 나란하면 구는 하나뿐이다. 대신 접촉원이 놓인 수평면과 자르는 평면이 만나는 직선, 곧 <b>준선</b>이 나타난다. $PQ_1$ 과 $P$에서 준선까지의 거리 $PD$ 가 같다.",
+    hyperbola: '평면이 위아래 두 원뿔을 모두 자른다. 두 구는 꼭짓점 양쪽에 있고, 모선이 꼭짓점을 지나 두 접촉원을 잇는다. 그래서 길이의 <b>차</b>가 일정하다.',
+  }[P.kind];
+  $("why").innerHTML = md(why);
+  tex("eqK", {
+    circle: String.raw`PF=PQ_1=\text{일정}\ \Rightarrow\ \text{원}`,
+    ellipse: String.raw`PF_1+PF_2=PQ_1+PQ_2=Q_1Q_2=\text{일정}`,
+    parabola: String.raw`PF=PQ_1=PD\ \Rightarrow\ e=1`,
+    hyperbola: String.raw`\lvert PF_1-PF_2\rvert=\lvert PQ_1-PQ_2\rvert=Q_1Q_2=\text{일정}`,
+  }[P.kind]);
+  const cmp = { circle: "\\varphi=0", parabola: "\\varphi=90^\\circ-\\beta", ellipse: "\\varphi<90^\\circ-\\beta", hyperbola: "\\varphi>90^\\circ-\\beta" }[P.kind];
+  $("kind").innerHTML = `<span class="kind">${md("$" + cmp + "$")}</span> ` + md(`$(\\varphi=${pd}^\\circ,\\ 90^\\circ-\\beta=${90 - bd}^\\circ)$ — ${NAME[P.kind]}. 이심률 $e=\\sin\\varphi\\,/\\cos\\beta=\\mathbf{${P.e.toFixed(3)}}$`);
+}
+let liveTimer = 0;
+function updateLive(st) {
+  const h = [];
+  const S2ok = P.S2 && P.S2.show;
+  const Q12 = P.S2 ? f2(Math.abs(P.S2.tq - P.S1.tq)) : "";
+  h.push(`<span class="c1">$PF_1=${f2(st.pf[0])}$</span> &nbsp; <span class="c1">$PQ_1=${f2(st.pq[0])}$</span>`);
+  if (P.S2) h.push(`<span class="c2">$PF_2=${f2(st.pf[1])}$</span> &nbsp; <span class="c2">$PQ_2=${f2(st.pq[1])}$</span>`);
+  if (P.kind === "circle") h.push(`$PF=$ <span class="ok">$${f2(st.pf[0])}$</span> $=$ 반지름 (일정) ✓`);
+  else if (P.kind === "ellipse") h.push(`$PF_1+PF_2=$ <span class="ok">$${f2(st.pf[0] + st.pf[1])}$</span> $=Q_1Q_2=${Q12}$ ✓`);
+  else if (P.kind === "hyperbola") h.push(`$\\lvert PF_1-PF_2\\rvert=$ <span class="ok">$${f2(Math.abs(st.pf[0] - st.pf[1]))}$</span> $=Q_1Q_2=${Q12}$ ✓`);
+  if (st.pd != null) h.push(`<span class="d">$PD=${f2(st.pd)}$</span> &nbsp; $PF_1/PD=$ <span class="ok">$${f2(st.pf[0] / st.pd)}$</span> $=e$`);
+  if (P.S2 && !S2ok) h.push(`<span class="note">두 번째 구는 너무 멀어 그리지 않았다 (중심 $z=${P.S2.c.toFixed(1)}$). 수치는 그대로 계산한다.</span>`);
+  $("live").innerHTML = md(h.join("<br>"));
+}
+
+document.querySelectorAll(".tm").forEach((e) => { e.innerHTML = md(e.innerHTML); });
+
+/* ═══ 10. 조작 ═════════════════════════════════════════════ */
+function setPlaying(p) { P.playing = p; $("bPlay").innerHTML = p ? "&#10074;&#10074;" : "&#9654;"; }
+$("bPlay").addEventListener("click", () => setPlaying(!P.playing));
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.target.matches("input")) { setPlaying(!P.playing); e.preventDefault(); } });
+
+const sSpeed = $("sSpeed"), sPhi = $("sPhi"), sBeta = $("sBeta");
+sPhi.value = Math.round(P.phi / D2R); sBeta.value = Math.round(P.beta / D2R);
+function readSliders() {
+  $("oSpeed").textContent = (+sSpeed.value).toFixed(2);
+  $("oPhi").textContent = sPhi.value + "°";
+  $("oBeta").textContent = sBeta.value + "°";
+}
+let currentView = "iso";
+function rebuild(cone2) {
+  derive(); if (cone2) buildCone(); buildConic(); layoutPlane(); layoutSpheres(); buildDirectrix(); renderMath();
+  if (currentView === "plane") goView("plane");
+}
+sSpeed.addEventListener("input", () => { P.speed = +sSpeed.value; readSliders(); });
+sPhi.addEventListener("input", () => { P.phi = +sPhi.value * D2R; readSliders(); rebuild(false); });
+sBeta.addEventListener("input", () => { P.beta = +sBeta.value * D2R; readSliders(); rebuild(true); });
+document.querySelectorAll("#presets [data-kind]").forEach((b) => b.addEventListener("click", () => {
+  const bd = +sBeta.value;
+  sPhi.value = { circle: 0, ellipse: Math.round((90 - bd) * 0.5), parabola: 90 - bd, hyperbola: Math.min(85, 90 - bd + 18) }[b.dataset.kind];
+  P.phi = +sPhi.value * D2R; readSliders(); rebuild(false);
+}));
+
+function toggle(id, on, fn) {
+  const b = $(id);
+  const set = (v) => { b.setAttribute("aria-pressed", String(v)); fn(v); };
+  set(on);
+  b.addEventListener("click", () => set(b.getAttribute("aria-pressed") !== "true"));
+}
+$("bMath").addEventListener("click", () => { const m = $("math"); m.classList.toggle("mini"); $("bMath").textContent = m.classList.contains("mini") ? "펴기" : "접기"; });
+
+const narrowK = () => (camera.aspect < 1 ? Math.min(2.1, 1.15 / camera.aspect) : 1);
+const VIEWS = {
+  iso: () => [new V3(9.5, -13, 6.5).multiplyScalar(narrowK()).add(new V3(0, 0, 1.6)), new V3(0, 0, 2.0)],
+  side: () => [new V3(19 * narrowK(), 0, 2.0), new V3(0, 0, 1.8)],
+  plane: () => {
+    const t = P.planeCenter.clone(), dist = Math.max(12, P.planeSize * 1.55) * narrowK();
+    const p = t.clone().addScaledVector(P.n, dist);
+    if (P.sp < 0.02) p.y -= 0.02;
+    return [p, t];
+  },
+};
+let fly = null;
+function goView(name, instant) {
+  currentView = name;
+  const [p, t] = VIEWS[name]();
+  $("views").querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
+  if (instant) { camera.position.copy(p); controls.target.copy(t); return; }
+  fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p, t1: t, u: 0 };
+}
+$("views").querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => goView(b.dataset.view)));
+toggle("bAuto", false, (v) => { controls.autoRotate = v; });
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+/* ═══ 11. 루프 ════════════════════════════════════════════ */
+function updatePoint() {
+  const pos = conicAt(P.p);
+  pDot.position.copy(pos);
+  const t = pos.z / P.cb, g = pos.clone().divideScalar(t);       // P = t·g
+  place(genLine, g.clone().multiplyScalar(-P.Lb), g.clone().multiplyScalar(P.Lt));
+  const st = { pf: [0, 0], pq: [0, 0], pd: null };
+  [P.S1, P.S2].forEach((S, i) => {
+    if (!S) { segF[i].visible = segQ[i].visible = qDot[i].visible = false; return; }
+    const Q = g.clone().multiplyScalar(S.tq);
+    st.pf[i] = pos.distanceTo(S.F); st.pq[i] = pos.distanceTo(Q);
+    const vis = S.show;
+    if (vis) { place(segF[i], pos, S.F); place(segQ[i], pos, Q); qDot[i].position.copy(Q); }
+    else segF[i].visible = segQ[i].visible = false;
+    qDot[i].visible = vis;
+  });
+  const dOn = (showDir || P.kind === "parabola") && P.sp > 0.02;
+  if (dOn) {
+    const D = pos.clone().addScaledVector(P.e2, -(pos.z - P.S1.zc) / P.sp);
+    place(segD, pos, D); dDot.position.copy(D);
+    st.pd = pos.distanceTo(D);
+  }
+  segD.visible = segD.visible && dOn; dDot.visible = dOn;
+  dirGroup.visible = dOn;
+  return st;
+}
+
+/* CSS2D 이름표는 부모가 숨겨져도 보이므로, 조상까지 따져서 숨긴다 */
+const LABELS = [];
+scene.traverse((o) => { if (o.isCSS2DObject) LABELS.push(o); });
+function syncLabels() {
+  for (const l of LABELS) { let v = true; for (let o = l.parent; o; o = o.parent) if (!o.visible) { v = false; break; } l.visible = v; }
+}
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (P.playing) P.p = (P.p + (P.speed * dt * 22) / Math.max(cycleLen, 1)) % 1;   // 화면 위 빠르기를 곡선 길이에 맞춘다
+  const st = updatePoint();
+  liveTimer -= dt;
+  if (liveTimer <= 0) { updateLive(st); liveTimer = 0.1; }
+  if (fly) {
+    fly.u = Math.min(1, fly.u + dt / 1.4);
+    const k = fly.u < 0.5 ? 2 * fly.u * fly.u : 1 - Math.pow(-2 * fly.u + 2, 2) / 2;
+    camera.position.lerpVectors(fly.p0, fly.p1, k);
+    controls.target.lerpVectors(fly.t0, fly.t1, k);
+    if (fly.u >= 1) fly = null;
+  }
+  controls.update();
+  syncLabels();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* 시작 */
+readSliders();
+P.speed = +sSpeed.value;
+rebuild(true);
+toggle("tCone", !QS.has("nocone"), (v) => { cone.visible = v; });
+toggle("tSph", true, (v) => { showSpheres = v; layoutSpheres(); });
+toggle("tDir", showDir, (v) => { showDir = v; });
+toggle("tClip", QS.has("clip"), (v) => { coneMat.clippingPlanes = coneLineMat.clippingPlanes = v ? [clipPlane] : []; coneMat.needsUpdate = coneLineMat.needsUpdate = true; });
+goView(QS.get("view") in VIEWS ? QS.get("view") : "iso", true);
+if (innerWidth < 860) { $("math").classList.add("mini"); $("bMath").textContent = "펴기"; }
+setPlaying(P.playing);
+frame();
+</script>
+</body>
+</html>
