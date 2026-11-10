@@ -229,9 +229,44 @@ function place(m, a, b) {
   m.scale.set(1, L, 1);
   m.quaternion.setFromUnitVectors(UP, d.normalize());
 }
+/* ═══ 입체 선·점 재질 ═══════════════════════════════════════
+   곡선(튜브)·접촉원·선분·점을 납작한 단색 대신 빛을 받는 입체로 그린다.
+   - 빛 방향에 따른 명암 + 반짝임 + 가장자리 빛 → 둥근 관처럼 보인다
+   - 깊이 단서: 화면 중심(카메라가 보는 곳)보다 먼 쪽은 어둡게 → 원의 앞쪽과 뒤쪽이 구별된다
+   glow:true 이면 같은 명암 규칙의 옅은 빛 번짐(가산 혼합)으로 쓴다. */
+const WIRES = [];
+function wireMat(color, o = {}) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(color) }, uA: { value: o.a == null ? 1 : o.a }, uRef: { value: 15 }, uSpan: { value: 3.2 }, uGlow: { value: o.glow ? 1 : 0 } },
+    transparent: !!o.glow || (o.a != null && o.a < 1), depthWrite: !o.glow && !(o.a < 1),
+    blending: o.glow ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vD;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uA,uRef,uSpan,uGlow; varying vec3 vN; varying vec3 vV; varying float vD;
+      void main(){
+        vec3 n=normalize(vN), v=normalize(vV);
+        float ndv=clamp(dot(n,v),0.,1.);
+        float far=smoothstep(-uSpan,uSpan,vD-uRef);
+        float depth=1.-.42*far;
+        if(uGlow>.5){ gl_FragColor=vec4(uCol*depth, uA*pow(ndv,1.6)*depth); return; }
+        vec3 L=normalize(vec3(.35,.75,.55));
+        float dif=.5+.5*max(dot(n,L),0.);
+        float sp=pow(max(dot(reflect(-L,n),v),0.),36.);
+        float rim=pow(1.-ndv,2.2);
+        vec3 col=uCol*dif*1.45 + vec3(1.)*sp*.9 + uCol*rim*.6;
+        gl_FragColor=vec4(col*depth, uA*(1.-.25*far));
+      }`,
+  });
+  WIRES.push(m);
+  return m;
+}
+function updateWires() {
+  const d = camera.position.distanceTo(controls.target);
+  for (const m of WIRES) m.uniforms.uRef.value = d;
+}
 function rod(r, color, opacity = 1) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12, 1),
-    new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, toneMapped: false }));
+    wireMat(color, { a: opacity }));
   scene.add(m);
   return m;
 }
@@ -320,11 +355,11 @@ function makeSphere(color) {
   // 접촉원(원뿔과 구의 교선): 가는 밝은 심 + 옅은 빛 번짐
   const light = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45);
   const ring = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 6, 200), new THREE.MeshBasicMaterial({ color: light, toneMapped: false }));
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(1, 0.026, 8, 200), new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const core = new THREE.Mesh(new THREE.TorusGeometry(1, 0.015, 12, 220), wireMat(light));
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1, 0.04, 12, 220), wireMat(color, { glow: true, a: 0.32 }));
   halo.renderOrder = 4;
   ring.add(core, halo);
-  const focus = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 14), new THREE.MeshBasicMaterial({ color }));
+  const focus = new THREE.Mesh(new THREE.SphereGeometry(0.062, 24, 16), wireMat(light));
   g.add(ball, ring, focus);
   scene.add(g);
   return { g, ball, ring, focus };
@@ -340,7 +375,7 @@ function layoutSpheres() {
     if (!o.g.visible) return;
     o.ball.position.copy(S.C); o.ball.scale.setScalar(S.r);
     o.ring.position.set(0, 0, S.zc);
-    for (const m of o.ring.children) { m.geometry.dispose(); m.geometry = new THREE.TorusGeometry(S.rho, m === o.ring.children[0] ? 0.008 : 0.026, 8, 200); }
+    for (const m of o.ring.children) { m.geometry.dispose(); m.geometry = new THREE.TorusGeometry(S.rho, m === o.ring.children[0] ? 0.015 : 0.04, 12, 220); }
     o.focus.position.copy(S.F);
     o.ball.visible = showSpheres;
   });
@@ -375,9 +410,8 @@ plane.renderOrder = 3;
 scene.add(plane);
 
 /* ═══ 6. 단면 곡선 ══════════════════════════════════════════ */
-const conicMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false });          // 가는 심: 톤매핑 없이 밝게
-const conicGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc04d, toneMapped: false, transparent: true, opacity: 0.16,
-  blending: THREE.AdditiveBlending, depthWrite: false });                                        // 옅은 빛 번짐
+const conicMat = wireMat(0xffdc8a);          // 가는 심: 톤매핑 없이 밝게
+const conicGlowMat = wireMat(0xffc04d, { glow: true, a: 0.3 });   // 옅은 빛 번짐
 const conicGroup = new THREE.Group();
 scene.add(conicGroup);
 let branches = [], closed = false, cycleLen = 1;
@@ -415,8 +449,8 @@ function buildConic() {
     const step = Math.max(1, Math.floor(b.length / 400)), sub = b.filter((_, i) => i % step === 0);
     if (!closed && sub[sub.length - 1] !== b[b.length - 1]) sub.push(b[b.length - 1]);
     const curve = new THREE.CatmullRomCurve3(sub, closed);
-    conicGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.013, 6, closed), conicMat));
-    const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.034, 8, closed), conicGlowMat);
+    conicGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.02, 12, closed), conicMat));
+    const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, sub.length * 2, 0.05, 12, closed), conicGlowMat);
     glow.renderOrder = 4;
     conicGroup.add(glow);
   }
@@ -482,16 +516,16 @@ function buildDirectrix() {
 }
 
 /* ═══ 8. 점 P 와 접선들 ═══════════════════════════════════ */
-const pDot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+const pDot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 24, 16), wireMat(0xfff4dc));
 scene.add(pDot);
 pDot.add(mkLabel("$P$", "p"));
 const genLine = rod(0.007, 0xffffff, 0.3);           // P 를 지나는 모선 전체
 const segF = [rod(0.017, 0x8fe3ff), rod(0.017, 0xff9cc8)];   // P → 초점 (평면 위)
 const segQ = [rod(0.026, 0x8fe3ff, 0.55), rod(0.026, 0xff9cc8, 0.55)];   // P → 접촉원 (모선 위)
-const qDot = [0x5fd4ff, 0xff6fb0].map((c) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), new THREE.MeshBasicMaterial({ color: c })); scene.add(m); return m; });
+const qDot = [0x5fd4ff, 0xff6fb0].map((c) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), wireMat(c)); scene.add(m); return m; });
 qDot[0].add(mkLabel("$Q_1$", "s1")); qDot[1].add(mkLabel("$Q_2$", "s2"));
 const segD = rod(0.015, 0xb6ffb3, 0.9);
-const dDot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0x9dff9a }));
+const dDot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), wireMat(0x9dff9a));
 dDot.add(mkLabel("$D$", "d"));
 scene.add(dDot);
 
@@ -647,6 +681,7 @@ function frame() {
     if (fly.u >= 1) fly = null;
   }
   controls.update();
+  updateWires();
   syncLabels();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
